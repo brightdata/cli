@@ -32,7 +32,7 @@ import type {
 } from 'playwright-core';
 
 const DEFAULT_SESSION_NAME = 'default';
-const DEFAULT_DAEMON_IDLE_TIMEOUT_MS = 600_000;
+const DEFAULT_DAEMON_IDLE_TIMEOUT_MS = 300_000;
 const KEEPALIVE_INTERVAL = 30_000;
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_TRACKED_REQUESTS = 200;

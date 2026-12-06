@@ -36,7 +36,7 @@ vi.mock('node:fs', ()=>({
 }));
 
 vi.mock('../../browser/daemon', ()=>({
-    DEFAULT_DAEMON_IDLE_TIMEOUT_MS: 600_000,
+    DEFAULT_DAEMON_IDLE_TIMEOUT_MS: 300_000,
 }));
 
 vi.mock('../../browser/ipc', ()=>({

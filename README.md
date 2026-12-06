@@ -703,7 +703,7 @@ brightdata browser close                   # Close session and stop daemon
 | `--country <code>` | Geo-target by ISO country code (e.g. `us`, `de`). On `open`, changing country reconnects the browser |
 | `--zone <name>` | Scraping Browser zone (default: `cli_browser`) |
 | `--timeout <ms>` | IPC command timeout in milliseconds (default: `30000`) |
-| `--idle-timeout <ms>` | Daemon auto-shutdown after idle (default: `600000` = 10 min) |
+| `--idle-timeout <ms>` | Daemon auto-shutdown after idle (default: `300000` = 5 min) |
 | `--json` / `--pretty` | JSON output |
 | `-o, --output <path>` | Write output to file |
 | `-k, --api-key <key>` | Override API key |
