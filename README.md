@@ -1058,11 +1058,17 @@ brightdata skill list             # List all available Bright Data skills
 
 | Skill | Description |
 |---|---|
-| `search` | Search Google and get structured JSON results |
-| `scrape` | Scrape any webpage as clean markdown with bot bypass |
-| `data-feeds` | Extract structured data from 40+ websites |
-| `bright-data-mcp` | Orchestrate 60+ Bright Data MCP tools |
-| `bright-data-best-practices` | Reference knowledge base for writing Bright Data code |
+| `agent-onboarding` | Start here: install the CLI, log in, set the API key and pick the right skill |
+| `search` | Search engine results from Google, Bing, Yandex and more as structured JSON |
+| `fetch` | One URL as markdown, HTML or a screenshot, even when the page blocks plain requests |
+| `scrape` | Structured records from any site: profiles, posts, products, reviews and listings |
+| `browser` | Run Playwright, Puppeteer or Selenium on Bright Data cloud browsers |
+| `datasets` | Ready-made datasets to download instead of scraping |
+| `billing` | Balance, spend and cost per zone or product (read-only) |
+| `instagram` | Instagram profiles, posts, reels and comments as JSON |
+| `brightdata-cli` | Run Bright Data jobs from the terminal with the bdata CLI |
+| `brightdata-sdk` | Call Bright Data from Python or Node.js application code |
+| `brightdata-mcp` | Wire the Bright Data MCP server into an AI app or agent |
 
 ```bash
 # Interactive — select skills and choose which agents to install to

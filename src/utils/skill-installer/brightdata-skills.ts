@@ -8,85 +8,99 @@ type BrightDataSkill = {
 
 const BRIGHTDATA_SKILLS: BrightDataSkill[] = [
     {
+        name: 'agent-onboarding',
+        description: 'Start here: install the CLI, log in, set the API key '
+            +'and pick the right skill',
+        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
+            +'main/skills/agent-onboarding/SKILL.md',
+        githubPath: 'brightdata/skills/agent-onboarding',
+        repoPath: 'skills/agent-onboarding',
+    },
+    {
         name: 'search',
-        description: 'Search Google and get structured JSON results with '
-            +'titles, links, and descriptions',
+        description: 'Search engine results from Google, Bing, Yandex and '
+            +'more as structured JSON',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
             +'main/skills/search/SKILL.md',
         githubPath: 'brightdata/skills/search',
         repoPath: 'skills/search',
     },
     {
+        name: 'fetch',
+        description: 'One URL as markdown, HTML or a screenshot, even when '
+            +'the page blocks plain requests',
+        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
+            +'main/skills/fetch/SKILL.md',
+        githubPath: 'brightdata/skills/fetch',
+        repoPath: 'skills/fetch',
+    },
+    {
         name: 'scrape',
-        description: 'Scrape any webpage as clean markdown with automatic '
-            +'bot detection bypass',
+        description: 'Structured records from any site: profiles, posts, '
+            +'products, reviews and listings',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
             +'main/skills/scrape/SKILL.md',
         githubPath: 'brightdata/skills/scrape',
         repoPath: 'skills/scrape',
     },
     {
-        name: 'data-feeds',
-        description: 'Extract structured data from 40+ websites with '
-            +'automatic polling',
+        name: 'browser',
+        description: 'Run Playwright, Puppeteer or Selenium on Bright Data '
+            +'cloud browsers',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/data-feeds/SKILL.md',
-        githubPath: 'brightdata/skills/data-feeds',
-        repoPath: 'skills/data-feeds',
+            +'main/skills/browser/SKILL.md',
+        githubPath: 'brightdata/skills/browser',
+        repoPath: 'skills/browser',
     },
     {
-        name: 'bright-data-mcp',
-        description: 'Orchestrate 60+ Bright Data MCP tools for search, '
-            +'scraping, and browser automation',
+        name: 'datasets',
+        description: 'Ready-made datasets to download instead of scraping',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/bright-data-mcp/SKILL.md',
-        githubPath: 'brightdata/skills/bright-data-mcp',
-        repoPath: 'skills/bright-data-mcp',
+            +'main/skills/datasets/SKILL.md',
+        githubPath: 'brightdata/skills/datasets',
+        repoPath: 'skills/datasets',
     },
     {
-        name: 'bright-data-best-practices',
-        description: 'Reference knowledge base for Claude when writing '
-            +'Bright Data code',
+        name: 'billing',
+        description: 'Balance, spend and cost per zone or product (read-only)',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/bright-data-best-practices/SKILL.md',
-        githubPath: 'brightdata/skills/bright-data-best-practices',
-        repoPath: 'skills/bright-data-best-practices',
+            +'main/skills/billing/SKILL.md',
+        githubPath: 'brightdata/skills/billing',
+        repoPath: 'skills/billing',
+    },
+    {
+        name: 'instagram',
+        description: 'Instagram profiles, posts, reels and comments as JSON',
+        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
+            +'main/skills/instagram/SKILL.md',
+        githubPath: 'brightdata/skills/instagram',
+        repoPath: 'skills/instagram',
     },
     {
         name: 'brightdata-cli',
-        description: 'Use the Bright Data CLI to scrape websites, search '
-            +'engines, and extract structured data from the terminal',
+        description: 'Run Bright Data jobs from the terminal with the bdata '
+            +'CLI',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
             +'main/skills/brightdata-cli/SKILL.md',
         githubPath: 'brightdata/skills/brightdata-cli',
         repoPath: 'skills/brightdata-cli',
     },
     {
-        name: 'design-mirror',
-        description: 'Extract design tokens from any website and apply '
-            +'colors, typography, and spacing to your codebase',
+        name: 'brightdata-sdk',
+        description: 'Call Bright Data from Python or Node.js application '
+            +'code',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/design-mirror/SKILL.md',
-        githubPath: 'brightdata/skills/design-mirror',
-        repoPath: 'skills/design-mirror',
+            +'main/skills/brightdata-sdk/SKILL.md',
+        githubPath: 'brightdata/skills/brightdata-sdk',
+        repoPath: 'skills/brightdata-sdk',
     },
     {
-        name: 'python-sdk-best-practices',
-        description: 'Best practices for writing Bright Data Python SDK '
-            +'code with async/await patterns',
+        name: 'brightdata-mcp',
+        description: 'Wire the Bright Data MCP server into an AI app or agent',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/python-sdk-best-practices/SKILL.md',
-        githubPath: 'brightdata/skills/python-sdk-best-practices',
-        repoPath: 'skills/python-sdk-best-practices',
-    },
-    {
-        name: 'scraper-builder',
-        description: 'Build production-ready web scrapers using Bright Data '
-            +'APIs with site analysis and pagination handling',
-        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/scraper-builder/SKILL.md',
-        githubPath: 'brightdata/skills/scraper-builder',
-        repoPath: 'skills/scraper-builder',
+            +'main/skills/brightdata-mcp/SKILL.md',
+        githubPath: 'brightdata/skills/brightdata-mcp',
+        repoPath: 'skills/brightdata-mcp',
     },
 ]
 
