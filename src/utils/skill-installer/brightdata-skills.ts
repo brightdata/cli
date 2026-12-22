@@ -53,12 +53,13 @@ const BRIGHTDATA_SKILLS: BrightDataSkill[] = [
         repoPath: 'skills/browser',
     },
     {
-        name: 'datasets',
-        description: 'Ready-made datasets to download instead of scraping',
+        name: 'proxies',
+        description: 'Send your own code or tool through Datacenter, ISP or '
+            +'Residential proxies',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/datasets/SKILL.md',
-        githubPath: 'brightdata/skills/datasets',
-        repoPath: 'skills/datasets',
+            +'main/skills/proxies/SKILL.md',
+        githubPath: 'brightdata/skills/proxies',
+        repoPath: 'skills/proxies',
     },
     {
         name: 'billing',
@@ -67,14 +68,6 @@ const BRIGHTDATA_SKILLS: BrightDataSkill[] = [
             +'main/skills/billing/SKILL.md',
         githubPath: 'brightdata/skills/billing',
         repoPath: 'skills/billing',
-    },
-    {
-        name: 'instagram',
-        description: 'Instagram profiles, posts, reels and comments as JSON',
-        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/instagram/SKILL.md',
-        githubPath: 'brightdata/skills/instagram',
-        repoPath: 'skills/instagram',
     },
     {
         name: 'brightdata-cli',
