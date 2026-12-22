@@ -53,6 +53,15 @@ const BRIGHTDATA_SKILLS: BrightDataSkill[] = [
         repoPath: 'skills/browser',
     },
     {
+        name: 'proxies',
+        description: 'Send your own code or tool through Datacenter, ISP or '
+            +'Residential proxies',
+        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
+            +'main/skills/proxies/SKILL.md',
+        githubPath: 'brightdata/skills/proxies',
+        repoPath: 'skills/proxies',
+    },
+    {
         name: 'billing',
         description: 'Balance, spend and cost per zone or product (read-only)',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'

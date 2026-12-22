@@ -1063,6 +1063,7 @@ brightdata skill list             # List all available Bright Data skills
 | `fetch` | One URL as markdown, HTML or a screenshot, even when the page blocks plain requests |
 | `scrape` | Structured records from any site: profiles, posts, products, reviews and listings |
 | `browser` | Run Playwright, Puppeteer or Selenium on Bright Data cloud browsers |
+| `proxies` | Send your own code or tool through Datacenter, ISP or Residential proxies |
 | `billing` | Balance, spend and cost per zone or product (read-only) |
 | `brightdata-cli` | Run Bright Data jobs from the terminal with the bdata CLI |
 | `brightdata-sdk` | Call Bright Data from Python or Node.js application code |
