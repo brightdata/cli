@@ -53,28 +53,12 @@ const BRIGHTDATA_SKILLS: BrightDataSkill[] = [
         repoPath: 'skills/browser',
     },
     {
-        name: 'datasets',
-        description: 'Ready-made datasets to download instead of scraping',
-        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/datasets/SKILL.md',
-        githubPath: 'brightdata/skills/datasets',
-        repoPath: 'skills/datasets',
-    },
-    {
         name: 'billing',
         description: 'Balance, spend and cost per zone or product (read-only)',
         skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
             +'main/skills/billing/SKILL.md',
         githubPath: 'brightdata/skills/billing',
         repoPath: 'skills/billing',
-    },
-    {
-        name: 'instagram',
-        description: 'Instagram profiles, posts, reels and comments as JSON',
-        skillMdUrl: 'https://raw.githubusercontent.com/brightdata/skills/'
-            +'main/skills/instagram/SKILL.md',
-        githubPath: 'brightdata/skills/instagram',
-        repoPath: 'skills/instagram',
     },
     {
         name: 'brightdata-cli',
