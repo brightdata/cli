@@ -168,8 +168,9 @@ These credits cover the products most CLI commands use:
 | **SERP API** | `search` | 1 credit / request |
 | **Web Scraper API** | `pipelines` | 1 credit / request |
 | **Scraper Studio** | `scraper create` / `run` / `heal` | 1 credit / page load (shared pool, not per record) |
+| **Browser API** | `browser` | 5 credits / MB of traffic |
 
-**Not** included in the monthly free credits: proxy products (Datacenter, ISP, Residential) and the **Browser API** (`brightdata browser`). These get a separate one-time **$2 trial** (valid 7 days), plus a **$5 bonus** when you add a payment method (valid 30 days).
+**Not** included in the monthly free credits: proxy products (Datacenter, ISP, Residential). These get a separate one-time **$2 trial** (valid 7 days), plus a **$5 bonus** when you add a payment method (valid 30 days).
 
 > Adding a credit card is a verification step only — you are not charged unless your free credits are exhausted **and** you have funds deposited. Accounts on custom pay-as-you-go or pre-commit subscription plans don't receive the recurring monthly free credits.
 
