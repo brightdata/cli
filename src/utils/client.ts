@@ -44,6 +44,7 @@ type Retry_config = {
     max_attempts?: number;
     base_ms?: number;
     max_ms?: number;
+    statuses?: number[];
     on_retry?: (e: Retry_event)=>void;
 };
 
@@ -135,7 +136,8 @@ const request = async<T = unknown>(
                     return await res.json() as T;
                 return await res.text() as unknown as T;
             }
-            if (TRANSIENT_STATUSES.includes(res.status) &&
+            const statuses = opts.retry?.statuses ?? TRANSIENT_STATUSES;
+            if (statuses.includes(res.status) &&
                 attempt < max_attempts)
             {
                 const delay = compute_backoff(attempt, base_ms, max_ms);

@@ -11,6 +11,7 @@ import {
     SERP_OPTION_KEYS,
     format_markdown,
     print_google_table,
+    link_cell,
 } from './search-engine';
 import type {
     Bright_category,
@@ -51,6 +52,8 @@ const TABLE_FIELDS: Record<string, string[]> = {
 };
 const WEB_NOTICE = 'Results from Bright Data web search. '
     +'For Google, use search-engine.';
+// Search answers 500 for queries it can't run, so retrying only adds delay.
+const NO_500 = [429, 502, 503, 504];
 const QUERY_SYNTAX_URL = 'https://docs.brightdata.com/products/'
     +'business-search/query-syntax';
 const HINTS: Body_hint[] = [
@@ -226,7 +229,8 @@ const print_business = (res: Bright_response, category: string,
         return void console.log(dim('No results found.'));
     const cols = TABLE_FIELDS[category];
     print_table(records.map(r=>Object.fromEntries(
-        cols.map(c=>[c, String(r[c] ?? '').slice(0, 50)]))), cols);
+        cols.map(c=>[c, c == 'url' ? link_cell(r[c] as string)
+            : String(r[c] ?? '').slice(0, 50)]))), cols);
 };
 
 const default_limit = (category: Bright_category, mode: string,
@@ -251,7 +255,8 @@ const run_bright_search = async(query: string, opts: Bright_search_opts,
         `Searching Bright Data ${category} for "${short(query)}"...`);
     try {
         const res = await post<Bright_response>(api_key,
-            `/search/${category}`, body, {timing: opts.timing, hints: HINTS});
+            `/search/${category}`, body, {timing: opts.timing, hints: HINTS,
+                retry: {statuses: NO_500}});
         spinner.stop();
         if (category == 'web')
         {

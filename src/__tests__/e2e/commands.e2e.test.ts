@@ -139,6 +139,42 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
             expect(api.called('POST', '/search/web')).toHaveLength(1);
         });
 
+        it('company 500: one request, no retry, hint', async()=>{
+            api.set({'POST /search/company': {status: 500, body: {error:
+                'search backend request failed'}}});
+            const res = await e2e.run('search', 'acme', '--category',
+                'company', '--offset', '100');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('--mode ludicrous');
+            expect(api.called('POST', '/search/company')).toHaveLength(1);
+        });
+
+        it('-o into a missing folder creates it', async()=>{
+            api.set({'POST /search/web': {body: WEB}});
+            const out = join(e2e.home, 'new', 'dir', 'web.md');
+            const res = await e2e.run('search', 'q', '-o', out);
+            expect(res.code).toBe(0);
+            expect(readFileSync(out, 'utf8')).toContain(WEB_URL);
+        });
+
+        it('piped table keeps whole URLs', async()=>{
+            const long = 'https://docs.brightdata.com/'+'a'.repeat(80);
+            api.set({'POST /search/web': {body: {...WEB, documents: [{
+                ...WEB.documents[0], data: {title: 'T', url: long}}]}}});
+            const res = await e2e.run('search', 'q');
+            expect(res.code).toBe(0);
+            expect(res.stdout).toContain(long);
+        });
+
+        it('search-engine -o x.json writes the SERP JSON', async()=>{
+            api.set({'POST /request': {body: SERP}});
+            const out = join(e2e.home, 'serp.json');
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '-o', out);
+            expect(res.code).toBe(0);
+            expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(SERP);
+        });
+
         it('company: table on stdout', async()=>{
             api.set({'POST /search/company': {body: {documents: [{data:
                 {name: 'Acme', industry: 'Software'}}]}}});

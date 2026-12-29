@@ -229,6 +229,7 @@ const print = (data: unknown, opts: Print_opts = {})=>{
         const ext_fmt = format_from_ext(opts.output);
         const file_fmt = ext_fmt ?? fmt;
         const content = serialize(data, file_fmt);
+        fs.mkdirSync(path.dirname(opts.output), {recursive: true});
         fs.writeFileSync(opts.output, content, 'utf8');
         info(`Output written to ${opts.output}`);
         return;

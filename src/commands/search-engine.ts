@@ -121,6 +121,10 @@ const format_markdown = (data: Search_response, query: string): string=>{
     return lines.join('\n');
 };
 
+// Piped output keeps whole URLs, so scripts can use them.
+const link_cell = (link?: string)=>
+    process.stdout.isTTY ? (link ?? '').slice(0, 60) : link ?? '';
+
 const print_news_table = (data: Search_response)=>{
     const news = data.news ?? [];
     if (!news.length)
@@ -133,7 +137,7 @@ const print_news_table = (data: Search_response)=>{
         title:  (r.title ?? '').slice(0, 50),
         source: (r.source ?? '').slice(0, 20),
         date:   (r.date ?? '').slice(0, 20),
-        url:    (r.link ?? '').slice(0, 60),
+        url:    link_cell(r.link),
     }));
     print_table(rows, ['rank', 'title', 'source', 'date', 'url']);
 };
@@ -151,7 +155,7 @@ const print_shopping_table = (data: Search_response)=>{
         price:  (r.price ?? ''),
         shop:   (r.shop ?? '').slice(0, 20),
         rating: r.rating ? String(r.rating) : '',
-        url:    (r.link ?? '').slice(0, 60),
+        url:    link_cell(r.link),
     }));
     print_table(rows, ['rank', 'title', 'price', 'shop', 'rating', 'url']);
 };
@@ -167,7 +171,7 @@ const print_images_table = (data: Search_response)=>{
         '#':     String(i+1),
         title:   (r.title ?? '').slice(0, 40),
         source:  (r.source ?? '').slice(0, 20),
-        image:   (r.original_image ?? '').slice(0, 60),
+        image:   link_cell(r.original_image),
     }));
     print_table(rows, ['#', 'title', 'source', 'image']);
 };
@@ -182,7 +186,7 @@ const print_google_table = (data: Search_response)=>{
     const rows = organic.map(r=>({
         rank:        String(r.rank ?? ''),
         title:       (r.title ?? '').slice(0, 50),
-        url:         (r.link ?? '').slice(0, 60),
+        url:         link_cell(r.link),
         description: (r.description ?? '').slice(0, 80),
     }));
     print_table(rows, ['rank', 'title', 'url', 'description']);
@@ -207,6 +211,8 @@ const handle_search = async(query: string, opts: Search_opts)=>{
         return;
     }
     const engine = (opts.engine ?? 'google') as Search_engine;
+    if (engine == 'google' && opts.output?.toLowerCase().endsWith('.json'))
+        opts = {...opts, json: true};
     // google default: parsed JSON (table/json output); others: raw markdown
     const google_json = engine == 'google' && !opts.json && !opts.pretty;
     const search_url = build_url(query, engine, opts, google_json ||
@@ -310,4 +316,4 @@ add_examples(search_engine_command, [
 ]);
 
 export {search_engine_command, handle_search, add_serp_options,
-    SERP_OPTION_KEYS, format_markdown, print_google_table};
+    SERP_OPTION_KEYS, format_markdown, print_google_table, link_cell};
