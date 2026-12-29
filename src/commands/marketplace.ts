@@ -3,10 +3,10 @@ import {Command} from 'commander';
 import {ensure_authenticated} from '../utils/auth';
 import {get, post} from '../utils/client';
 import {
-    print, print_table, dim, fail, info, success,
+    print, print_table, dim, fail, info, is_tty, sanitize_serialized_csv,
 } from '../utils/output';
 import {start as start_spinner} from '../utils/spinner';
-import {parse_timeout, poll_until} from '../utils/polling';
+import {parse_timeout, poll_until, sleep} from '../utils/polling';
 import {add_examples} from '../utils/help';
 import {EXIT} from '../utils/exit-codes';
 import type {
@@ -24,9 +24,11 @@ import type {
 // endpoints `pipelines` uses to collect new data.
 const LIST_ENDPOINT = '/datasets/list';
 const FILTER_ENDPOINT = '/datasets/filter';
-const metadata_endpoint = (id: string)=>`/datasets/${id}/metadata`;
-const snapshot_endpoint = (id: string)=>`/datasets/snapshots/${id}`;
-const download_endpoint = (id: string)=>`/datasets/snapshots/${id}/download`;
+const enc = encodeURIComponent;
+const metadata_endpoint = (id: string)=>`/datasets/${enc(id)}/metadata`;
+const snapshot_endpoint = (id: string)=>`/datasets/snapshots/${enc(id)}`;
+const download_endpoint = (id: string)=>
+    `/datasets/snapshots/${enc(id)}/download`;
 
 // Marketplace status vocabulary — differs from v3's
 // starting/building/running.
@@ -34,16 +36,18 @@ const RUNNING_STATUSES = ['scheduled', 'building'];
 const FAILED_STATUS = 'failed';
 const ALLOWED_FORMATS: Marketplace_format[] = ['json', 'jsonl', 'csv'];
 const LIST_WARN_THRESHOLD = 200;
+const HTTP_ACCEPTED = 202;
+const DOWNLOAD_RETRY_MS = 3000;
 
 // Named shortcuts for the datasets people reach for most. This is the ONLY way
 // to address a dataset by name: the catalogue's own `name` field is a human
 // display string ("Instagram - Profiles", "Facebook -  Comments" with a double
-// space, "Manta businesses " with a trailing one), 43 names are shared across
+// space, "Manta businesses " with a trailing one), names can be shared across
 // different ids, and the catalogue holds internal entries. So names are for
 // reading, not for resolving. Everything outside this map is reachable with
 // --dataset-id; `marketplace list --search` finds the id.
 // Each comment records the catalogue's own name for that id (validated against
-// a live GET /datasets/list on 2026-08-27: 48/48 resolve).
+// a live GET /datasets/list on 2026-12-29: 47/47 resolve).
 const FEATURED_DATASETS: Record<string, string> = {
     // --- social / content (32) ---
     // Bluesky - Posts
@@ -110,7 +114,7 @@ const FEATURED_DATASETS: Record<string, string> = {
     youtube_profiles: 'gd_lk538t2k2p1k3oos71',
     // Youtube - Videos posts
     youtube_videos: 'gd_lk56epmy2i5g7lzu0k',
-    // --- business / people intelligence (16) ---
+    // --- business / people intelligence (15) ---
     // Companies information enriched dataset
     companies_enriched: 'gd_m3fl0mwzmfpfn4cw4',
     // Crunchbase companies information
@@ -133,8 +137,6 @@ const FEATURED_DATASETS: Record<string, string> = {
     owler_companies: 'gd_l1vilaxi10wutoage7',
     // pitchbook companies information
     pitchbook_companies: 'gd_m4ijiqfp2n9oe3oluj',
-    // Slintel 6sense company information
-    slintel_companies: 'gd_l1vilg5a1decoahvgq',
     // US lawyers directory
     us_lawyers: 'gd_l1vil5n11okchcbvax',
     // VentureRadar company information
@@ -144,6 +146,14 @@ const FEATURED_DATASETS: Record<string, string> = {
     // Zoominfo companies information
     zoominfo_companies: 'gd_m0ci4a4ivx3j5l6nx',
 };
+
+const out_opts = (opts: Marketplace_opts)=>({json: opts.json,
+    pretty: opts.pretty, output: opts.output});
+
+// As in `pipelines`: a person at a terminal gets tables and messages, a pipe
+// or script gets JSON on stdout.
+const is_human = (opts: Marketplace_opts)=>is_tty() && !opts.json
+    && !opts.pretty && !opts.output;
 
 const resolve_format = (raw: string|undefined): Marketplace_format=>{
     const format = (raw ?? 'json').toLowerCase();
@@ -160,8 +170,8 @@ const resolve_format = (raw: string|undefined): Marketplace_format=>{
 
 // gd_ id -> used as-is; curated alias -> its id; anything else -> fail with a
 // pointer. There is deliberately no lookup against the catalogue's `name`
-// field: it is a display string, not an identifier, and 43 names are shared
-// across ids, so a "match" could not identify one dataset anyway.
+// field: it is a display string, not an identifier, and names can be shared
+// across ids, so a "match" might not identify one dataset anyway.
 const resolve_dataset_id = (opts: Marketplace_opts): string|undefined=>{
     if (opts.dataset && opts.datasetId)
     {
@@ -249,8 +259,8 @@ const load_filter = (opts: Marketplace_opts): unknown|undefined=>{
         fail(
             'No filter provided.\n'
             +'  Pass --filter \'<json>\' or --filter-file <path>.\n'
-            +'  Example: --filter \'{"name":"industry","operator":"=",'
-            +'"value":"Technology"}\''
+            +'  Example: --filter \'{"name":"followers","operator":">",'
+            +'"value":10000}\''
         );
         return undefined;
     }
@@ -319,17 +329,11 @@ const handle_list = async(opts: Marketplace_opts)=>{
             info(opts.search
                 ? `No datasets match "${opts.search}".`
                 : 'No datasets returned.');
-            return;
         }
-        if (opts.json || opts.pretty || opts.output)
-        {
-            print(rows, {
-                json: opts.json,
-                pretty: opts.pretty,
-                output: opts.output,
-            });
+        if (!is_human(opts))
+            return void print(rows, out_opts(opts));
+        if (!rows.length)
             return;
-        }
         // Names carry stray whitespace in the catalogue; trim for display only.
         print_table(rows.map(d=>({
             name: (d.name ?? '').trim(),
@@ -361,19 +365,11 @@ const handle_fields = async(dataset: string, opts: Marketplace_opts)=>{
         const fields = meta?.fields ?? {};
         const names = Object.keys(fields);
         if (!names.length)
-        {
             info(`No fields reported for ${dataset_id}.`);
+        if (!is_human(opts))
+            return void print(meta, out_opts(opts));
+        if (!names.length)
             return;
-        }
-        if (opts.json || opts.pretty || opts.output)
-        {
-            print(meta, {
-                json: opts.json,
-                pretty: opts.pretty,
-                output: opts.output,
-            });
-            return;
-        }
         print_table(names.sort().map(name=>({
             field: name,
             type: fields[name]?.type ?? '',
@@ -410,63 +406,127 @@ const print_snapshot_summary = (snap: Snapshot_status)=>{
 };
 
 // Waits for a snapshot to leave scheduled/building, then hands back the final
-// status. Note the 1s cadence: poll_until counts attempts rather than elapsed
-// time, so timeout_seconds only means seconds while the interval stays 1s.
-// (PR #20 upstream converts that loop to a wall-clock deadline; once it lands,
-// this can move to the SDK's gentler 5s pacing without changing --timeout.)
+// status. Progress goes to a spinner, or to one line every 30 polls when
+// stderr is a log or an agent's context.
 const wait_for_snapshot = async(
     api_key: string,
     snapshot_id: string,
     timeout: number,
     opts: Marketplace_opts
 ): Promise<Snapshot_status>=>{
-    const poll_result = await poll_until<Snapshot_status>({
-        timeout_seconds: timeout,
-        fetch_once: ()=>fetch_snapshot_status(api_key, snapshot_id,
-            opts.timing),
-        get_status: snap=>snap.status,
-        running_statuses: RUNNING_STATUSES,
-        timeout_label: `snapshot ${snapshot_id}`,
-        on_running: ({attempt, timeout_seconds, status})=>{
-            console.error(dim(
-                `Status: ${status} - polling again `
-                +`(attempt ${attempt}/${timeout_seconds})`
-            ));
-        },
-    });
-    return poll_result.result;
+    const started = Date.now();
+    const waiting = start_spinner(`Waiting for snapshot ${snapshot_id}...`);
+    try {
+        const poll_result = await poll_until<Snapshot_status>({
+            timeout_seconds: timeout,
+            fetch_once: ()=>fetch_snapshot_status(api_key, snapshot_id,
+                opts.timing),
+            get_status: snap=>snap.status,
+            running_statuses: RUNNING_STATUSES,
+            timeout_label: `snapshot ${snapshot_id}`,
+            on_running: ({attempt, status})=>{
+                const msg = `Waiting for snapshot ${snapshot_id}: ${status}, `
+                    +`${Math.round((Date.now()-started)/1000)}s`;
+                if (is_tty())
+                    waiting.update(msg);
+                else if (attempt % 30 == 0)
+                    console.error(msg);
+            },
+        });
+        return poll_result.result;
+    } finally {
+        waiting.stop();
+    }
 };
 
+// Says that nothing matched; scripts asking for JSON also get a parseable [].
+const report_empty = (
+    msg: string,
+    format: Marketplace_format,
+    opts: Marketplace_opts
+)=>{
+    info(msg);
+    if (format == 'json' && !is_human(opts)
+        && !/\.(csv|md|html)$/i.test(opts.output ?? ''))
+    {
+        print([], out_opts(opts));
+    }
+};
+
+// Returns false when the snapshot is ready but its file is still being
+// prepared (HTTP 202) once `timeout` seconds have passed.
 const download_snapshot = async(
     api_key: string,
     snapshot_id: string,
     format: Marketplace_format,
+    timeout: number,
     opts: Marketplace_opts
-)=>{
+): Promise<boolean>=>{
     const endpoint = `${download_endpoint(snapshot_id)}?format=${format}`;
-    // csv/jsonl must reach the user byte-for-byte. They cannot go through the
-    // client's JSON path: it selects it with content_type.includes(
-    // 'application/json'), which is also true for the 'application/jsonl' this
-    // endpoint returns — so a JSONL body would be parsed into an object and
-    // re-serialised as indented JSON. raw_buffer bypasses that entirely.
-    const data = format == 'json'
-        ? await get<unknown>(api_key, endpoint, {timing: opts.timing})
-        : (await get<Buffer>(api_key, endpoint,
-            {timing: opts.timing, raw_buffer: true})).toString('utf8');
+    const deadline = Date.now()+timeout*1000;
+    let data: unknown;
+    for (;;)
+    {
+        let http_status = 0;
+        data = await get<unknown>(api_key, endpoint, {timing: opts.timing,
+            on_status: s=>{ http_status = s; }});
+        if (http_status != HTTP_ACCEPTED)
+            break;
+        if (Date.now()+DOWNLOAD_RETRY_MS > deadline)
+            return false;
+        await sleep(DOWNLOAD_RETRY_MS);
+    }
     // An empty result is a normal outcome of a filter query and must be said
     // out loud — otherwise it is indistinguishable from a silent failure.
     const empty = data === undefined || data === null || data === ''
         || (Array.isArray(data) && !data.length);
     if (empty)
     {
-        info('No records in this snapshot (the filter matched nothing).');
+        report_empty('No records in this snapshot (the filter matched '
+            +'nothing).', format, opts);
+        return true;
+    }
+    print(format == 'csv' && typeof data == 'string'
+        ? sanitize_serialized_csv(data) : data, out_opts(opts));
+    return true;
+};
+
+const exit_not_ready = (snapshot_id: string, status: string|undefined)=>{
+    info(`Snapshot "${snapshot_id}" is not ready yet (status: ${status}).`);
+    info('Wait for it with: '
+        +`brightdata marketplace download ${snapshot_id} --wait`);
+    // 3 = not ready (retryable), distinct from 1 = error.
+    process.exit(EXIT.NOT_READY);
+};
+
+// Reports a finished snapshot: no match, failure, or its records.
+const deliver_snapshot = async(
+    api_key: string,
+    snapshot_id: string,
+    snap: Snapshot_status,
+    format: Marketplace_format,
+    timeout: number,
+    opts: Marketplace_opts
+)=>{
+    if (snap.status == FAILED_STATUS && is_empty_result(snap))
+        return report_empty('The filter matched no records.', format, opts);
+    if (snap.status == FAILED_STATUS)
+    {
+        fail(`Snapshot ${snapshot_id} failed: ${snapshot_error(snap)}`);
         return;
     }
-    print(data, {
-        json: opts.json,
-        pretty: opts.pretty,
-        output: opts.output,
-    });
+    print_snapshot_summary(snap);
+    let done: boolean;
+    try {
+        done = await download_snapshot(api_key, snapshot_id, format, timeout,
+            opts);
+    } catch(e) {
+        console.error((e as Error).message);
+        process.exit(EXIT.ERROR);
+        return;
+    }
+    if (!done)
+        exit_not_ready(snapshot_id, 'preparing the download');
 };
 
 const handle_status = async(snapshot_id: string, opts: Marketplace_opts)=>{
@@ -484,15 +544,8 @@ const handle_status = async(snapshot_id: string, opts: Marketplace_opts)=>{
         process.exit(EXIT.ERROR);
         return;
     }
-    if (opts.json || opts.pretty || opts.output)
-    {
-        print(snap, {
-            json: opts.json,
-            pretty: opts.pretty,
-            output: opts.output,
-        });
-        return;
-    }
+    if (!is_human(opts))
+        return void print(snap, out_opts(opts));
     info(`Status: ${snap.status ?? 'unknown'}`);
     print_snapshot_summary(snap);
     if (snap.status == FAILED_STATUS && is_empty_result(snap))
@@ -522,12 +575,7 @@ const handle_download = async(snapshot_id: string, opts: Marketplace_opts)=>{
         const running = !!snap.status && RUNNING_STATUSES.includes(snap.status);
         if (running && !opts.wait)
         {
-            info(`Snapshot "${snapshot_id}" is not ready yet `
-                +`(status: ${snap.status}).`);
-            info('Re-run with --wait, or check it with: '
-                +`brightdata marketplace status ${snapshot_id}`);
-            // 3 = not ready (retryable), distinct from 1 = error.
-            process.exit(EXIT.NOT_READY);
+            exit_not_ready(snapshot_id, snap.status);
             return;
         }
         if (running)
@@ -538,24 +586,8 @@ const handle_download = async(snapshot_id: string, opts: Marketplace_opts)=>{
         process.exit(EXIT.ERROR);
         return;
     }
-    // A failed snapshot is a verdict, reported outside the request try/catch.
-    if (snap.status == FAILED_STATUS && is_empty_result(snap))
-    {
-        info('The filter matched no records — nothing to download.');
-        return;
-    }
-    if (snap.status == FAILED_STATUS)
-    {
-        fail(`Snapshot ${snapshot_id} failed: ${snapshot_error(snap)}`);
-        return;
-    }
-    print_snapshot_summary(snap);
-    try {
-        await download_snapshot(api_key, snapshot_id, format, opts);
-    } catch(e) {
-        console.error((e as Error).message);
-        process.exit(EXIT.ERROR);
-    }
+    await deliver_snapshot(api_key, snapshot_id, snap, format,
+        opts.wait ? timeout : 0, opts);
 };
 
 const handle_filter = async(opts: Marketplace_opts)=>{
@@ -583,8 +615,9 @@ const handle_filter = async(opts: Marketplace_opts)=>{
     // after it, so the handler's own catch cannot swallow them.
     let res: Filter_response;
     try {
+        // Never retried: each accepted request starts another billed query.
         res = await post<Filter_response>(api_key, FILTER_ENDPOINT, body,
-            {timing: opts.timing});
+            {timing: opts.timing, retry: {max_attempts: 0}});
         spinner.stop();
     } catch(e) {
         spinner.stop();
@@ -604,14 +637,14 @@ const handle_filter = async(opts: Marketplace_opts)=>{
     }
     if (opts.async)
     {
-        success(`Filter submitted. Snapshot ID: ${snapshot_id}`);
-        info(`Check it with:       brightdata marketplace status `
-            +`${snapshot_id}`);
-        info('Download when ready: brightdata marketplace download '
-            +`${snapshot_id} --wait`);
+        print({snapshot_id}, out_opts(opts));
+        console.error(dim('Download it with: brightdata marketplace download '
+            +`${snapshot_id} --wait`));
         return;
     }
-    console.error(dim(`Created snapshot ${snapshot_id}`));
+    console.error(dim(`Snapshot ${snapshot_id} started. If you stop waiting, `
+        +'get the data later with: brightdata marketplace download '
+        +`${snapshot_id} --wait`));
     let snap: Snapshot_status;
     try {
         snap = await wait_for_snapshot(api_key, snapshot_id, timeout, opts);
@@ -620,23 +653,7 @@ const handle_filter = async(opts: Marketplace_opts)=>{
         process.exit(EXIT.ERROR);
         return;
     }
-    if (snap.status == FAILED_STATUS && is_empty_result(snap))
-    {
-        info('The filter matched no records.');
-        return;
-    }
-    if (snap.status == FAILED_STATUS)
-    {
-        fail(`Snapshot ${snapshot_id} failed: ${snapshot_error(snap)}`);
-        return;
-    }
-    print_snapshot_summary(snap);
-    try {
-        await download_snapshot(api_key, snapshot_id, format, opts);
-    } catch(e) {
-        console.error((e as Error).message);
-        process.exit(EXIT.ERROR);
-    }
+    await deliver_snapshot(api_key, snapshot_id, snap, format, timeout, opts);
 };
 
 const list_command = new Command('list')
@@ -732,10 +749,10 @@ add_examples(marketplace_command, [
     {
         description: 'Query a dataset (a record cap is always required)',
         command: 'brightdata marketplace filter '
-            +'--dataset linkedin_company_profiles '
-            +'--filter \'{"name":"industry","operator":"=",'
-            +'"value":"Technology"}\' --records-limit 1000 '
-            +'--format jsonl -o tech.jsonl',
+            +'--dataset crunchbase_companies '
+            +'--filter \'{"name":"country_code","operator":"=",'
+            +'"value":"DE"}\' --records-limit 1000 '
+            +'--format jsonl -o companies.jsonl',
     },
     {
         description: 'Submit now, collect later',

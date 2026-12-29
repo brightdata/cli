@@ -688,7 +688,7 @@ brightdata marketplace status <snapshot-id>
 brightdata marketplace download <snapshot-id> [--wait]
 ```
 
-**Finding a dataset.** The catalogue holds ~1,750 datasets, so `list` has two filters. `--featured` shows the 48 with short names you can type; `--search` finds anything else, and you pass its `gd_` id to the other subcommands with `--dataset-id`.
+**Finding a dataset.** The catalogue holds more than 1,200 datasets, so `list` has two filters. `--featured` shows the 47 with short names you can type; `--search` finds anything else, and you pass its `gd_` id to the other subcommands with `--dataset-id`.
 
 ```bash
 brightdata marketplace list --featured
@@ -707,14 +707,14 @@ brightdata marketplace fields linkedin_people_profiles
 **Querying.** The filter is a JSON tree, sent to the API as-is:
 
 ```bash
-brightdata marketplace filter --dataset linkedin_company_profiles \
-  --filter '{"name":"industry","operator":"=","value":"Technology"}' \
-  --records-limit 1000 --format jsonl -o tech.jsonl
+brightdata marketplace filter --dataset crunchbase_companies \
+  --filter '{"name":"country_code","operator":"=","value":"DE"}' \
+  --records-limit 1000 --format jsonl -o companies.jsonl
 
 # combine conditions with and/or
 --filter '{"operator":"and","filters":[
-  {"name":"industry","operator":"=","value":"Technology"},
-  {"name":"followers","operator":">","value":10000}]}'
+  {"name":"country_code","operator":"=","value":"DE"},
+  {"name":"operating_status","operator":"=","value":"active"}]}'
 ```
 
 > **`--records-limit` is required.** Queries are billed by records returned, some datasets hold hundreds of millions of rows, and the cost is only known once the query has run — so the CLI makes you state a cap rather than letting an omission become an expensive one.
@@ -725,22 +725,24 @@ brightdata marketplace filter --dataset linkedin_company_profiles \
 brightdata marketplace filter --dataset x_twitter_posts \
   --filter '{"name":"likes","operator":">","value":10000}' \
   --records-limit 500 --async
-# → Snapshot ID: s_abc123
+# → {"snapshot_id":"snap_abc123"}
 
-brightdata marketplace status s_abc123      # status, records, size, cost
-brightdata marketplace download s_abc123 --wait
+brightdata marketplace status snap_abc123      # status, records, size, cost
+brightdata marketplace download snap_abc123 --wait
 ```
 
 `download` exit codes: `0` data returned · `1` error · `3` snapshot not ready yet (retry later, or use `--wait`).
 
+Queries run as background jobs. Many finish within a minute or two, but filters on very large datasets can take much longer, and Bright Data may end them with a timeout error. If the CLI stops waiting (`--timeout`, default 600 seconds), the job keeps running: get it later with `marketplace download <snapshot-id> --wait`.
+
 | Flag | Applies to | Description |
 |---|---|---|
 | `--featured` / `--search <text>` | `list` | Filter the catalogue |
-| `--dataset <name>` | `filter` | One of the 48 named datasets |
+| `--dataset <name>` | `filter` | One of the 47 named datasets |
 | `--dataset-id <gd_…>` | `filter` | Any dataset id from `list` |
 | `--filter <json>` / `--filter-file <path>` | `filter` | The filter tree |
 | `--records-limit <n>` | `filter` | **Required** — cap on records returned |
-| `--async` | `filter` | Submit only; print the snapshot ID |
+| `--async` | `filter` | Submit only; print the snapshot ID as JSON |
 | `--wait` | `download` | Poll until ready, then download |
 | `--format <fmt>` | `filter`, `download` | `json` · `jsonl` · `csv` (no `ndjson`) |
 | `-o, --output <path>` / `--json` / `--pretty` | all | Output handling |

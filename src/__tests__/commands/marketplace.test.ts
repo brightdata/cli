@@ -14,6 +14,9 @@ const mocks = vi.hoisted(()=>({
     fail: vi.fn((msg: string)=>{ throw new Error(`fail:${msg}`); }),
     parse_timeout: vi.fn(),
     poll_until: vi.fn(),
+    sleep: vi.fn(),
+    is_tty: vi.fn(),
+    sanitize_serialized_csv: vi.fn((csv: string)=>`safe:${csv}`),
 }));
 
 vi.mock('../../utils/client', ()=>({get: mocks.get, post: mocks.post}));
@@ -29,10 +32,13 @@ vi.mock('../../utils/output', ()=>({
     info: mocks.info,
     success: mocks.success,
     warn: mocks.warn,
+    is_tty: mocks.is_tty,
+    sanitize_serialized_csv: mocks.sanitize_serialized_csv,
 }));
 vi.mock('../../utils/polling', ()=>({
     parse_timeout: mocks.parse_timeout,
     poll_until: mocks.poll_until,
+    sleep: mocks.sleep,
 }));
 
 import {
@@ -52,7 +58,8 @@ describe('commands/marketplace', ()=>{
     beforeEach(()=>{
         vi.clearAllMocks();
         mocks.ensure_authenticated.mockReturnValue('api_key');
-        mocks.start.mockReturnValue({stop: mocks.stop});
+        mocks.start.mockReturnValue({stop: mocks.stop, update: vi.fn()});
+        mocks.is_tty.mockReturnValue(true);
         mocks.parse_timeout.mockReturnValue(600);
         exit_spy = vi.spyOn(process, 'exit')
             .mockImplementation(((..._a: unknown[])=>undefined) as never);
@@ -64,9 +71,9 @@ describe('commands/marketplace', ()=>{
     });
 
     describe('the curated alias map', ()=>{
-        it('covers 48 datasets and every id looks like a dataset id', ()=>{
+        it('covers 47 datasets and every id looks like a dataset id', ()=>{
             const entries = Object.entries(FEATURED_DATASETS);
-            expect(entries).toHaveLength(48);
+            expect(entries).toHaveLength(47);
             for (const [, id] of entries)
                 expect(id).toMatch(/^gd_[a-z0-9]+$/);
         });
@@ -211,7 +218,8 @@ describe('commands/marketplace', ()=>{
                     },
                     records_limit: 100,
                 },
-                {timing: undefined}
+                // every accepted request is a new billed query
+                {timing: undefined, retry: {max_attempts: 0}}
             );
         });
 
@@ -238,8 +246,8 @@ describe('commands/marketplace', ()=>{
         it('--async prints the id and does not poll', async()=>{
             mocks.post.mockResolvedValue({snapshot_id: 's_1'});
             await handle_filter({...base, async: true});
-            expect(mocks.success).toHaveBeenCalledWith(
-                expect.stringContaining('s_1'));
+            expect(mocks.print).toHaveBeenCalledWith({snapshot_id: 's_1'},
+                {json: undefined, pretty: undefined, output: undefined});
             expect(mocks.poll_until).not.toHaveBeenCalled();
         });
     });
@@ -284,7 +292,7 @@ describe('commands/marketplace', ()=>{
             expect(mocks.get).toHaveBeenLastCalledWith(
                 'api_key',
                 '/datasets/snapshots/s_1/download?format=json',
-                {timing: undefined}
+                {timing: undefined, on_status: expect.any(Function)}
             );
             expect(mocks.print).toHaveBeenCalledWith(
                 [{a: 1}],
@@ -292,26 +300,23 @@ describe('commands/marketplace', ()=>{
             );
         });
 
-        it('requests non-json formats as raw bytes, not parsed json',
-            async()=>{
-                // The endpoint returns content-type application/jsonl, which
-                // the client's `includes('application/json')` check would
-                // treat as JSON — parsing the body and re-serialising it as
-                // indented JSON. raw_buffer keeps it byte-exact.
-                mocks.get
-                    .mockResolvedValueOnce({status: 'ready'})
-                    .mockResolvedValueOnce(Buffer.from('{"a":1}\n'));
-                await handle_download('s_1', {format: 'jsonl'});
-                expect(mocks.get).toHaveBeenLastCalledWith(
-                    'api_key',
-                    '/datasets/snapshots/s_1/download?format=jsonl',
-                    {timing: undefined, raw_buffer: true}
-                );
-                expect(mocks.print).toHaveBeenCalledWith(
-                    '{"a":1}\n',
-                    {json: undefined, pretty: undefined, output: undefined}
-                );
-            });
+        it('prints jsonl as it came', async()=>{
+            mocks.get
+                .mockResolvedValueOnce({status: 'ready'})
+                .mockResolvedValueOnce('{"a":1}\n');
+            await handle_download('s_1', {format: 'jsonl'});
+            expect(mocks.print).toHaveBeenCalledWith('{"a":1}\n',
+                {json: undefined, pretty: undefined, output: undefined});
+        });
+
+        it('sanitizes csv, like pipelines', async()=>{
+            mocks.get
+                .mockResolvedValueOnce({status: 'ready'})
+                .mockResolvedValueOnce('a\n=1+1\n');
+            await handle_download('s_1', {format: 'csv'});
+            expect(mocks.print).toHaveBeenCalledWith('safe:a\n=1+1\n',
+                {json: undefined, pretty: undefined, output: undefined});
+        });
 
         it('reports a zero-match query as an empty result, not a failure',
             async()=>{
