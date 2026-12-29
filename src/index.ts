@@ -5,6 +5,7 @@ import {login_command} from './commands/login';
 import {logout_command} from './commands/logout';
 import {scrape_command} from './commands/scrape';
 import {search_command} from './commands/search';
+import {search_engine_command} from './commands/search-engine';
 import {pipelines_command} from './commands/dataset';
 import {status_command} from './commands/status';
 import {zones_command} from './commands/zones';
@@ -40,6 +41,7 @@ const build_program = ()=>{
     program.addCommand(logout_command);
     program.addCommand(scrape_command);
     program.addCommand(search_command);
+    program.addCommand(search_engine_command);
     program.addCommand(pipelines_command);
     program.addCommand(status_command, {hidden: true});
     program.addCommand(zones_command);

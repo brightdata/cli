@@ -81,7 +81,52 @@ type Search_opts = {
     apiKey?: string;
 };
 
+type Bright_category = 'web'|'company'|'people';
+
+type Bright_document = {
+    bright_id?: string;
+    data?: Record<string, unknown>;
+    snippet?: string;
+};
+
+type Bright_response = {
+    req_id?: string;
+    source?: string;
+    meta?: {
+        matched?: number;
+        coverage_percent?: number;
+        offset?: number;
+        limit?: number;
+    };
+    documents?: Bright_document[];
+};
+
+type Web_result = Organic_result & {
+    snippet?: string;
+    [key: string]: unknown;
+};
+
+type Bright_search_opts = Search_opts & {
+    category?: Bright_category;
+    limit?: number;
+    offset?: number;
+    mode?: string;
+    view?: string;
+    domains?: string;
+    excludeDomains?: string;
+    regions?: string;
+    docLanguages?: string;
+    pageCategories?: string;
+    publishedAfter?: string;
+    publishedBefore?: string;
+};
+
 export type {
+    Bright_category,
+    Bright_document,
+    Bright_response,
+    Web_result,
+    Bright_search_opts,
     Search_engine,
     Search_type,
     Search_device,

@@ -227,7 +227,10 @@ const show_quick_start = (
         `  brightdata scrape https://example.com${unlocker_flag}\n`
     );
     process.stderr.write(
-        `  brightdata search "best proxy practices"${serp_flag}\n`
+        '  brightdata search "best proxy practices"\n'
+    );
+    process.stderr.write(
+        `  brightdata search-engine "best proxy practices"${serp_flag}\n`
     );
     process.stderr.write(
         '  brightdata pipelines search "linkedin profiles"\n'

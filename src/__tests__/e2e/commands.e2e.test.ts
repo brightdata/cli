@@ -18,6 +18,11 @@ const SERP = {
         link: 'https://docs.brightdata.com/products/cli/overview',
         description: 'Use the Bright Data CLI to scrape sites.'}],
 };
+// Shape of the Bright Data web search API response.
+const WEB_URL = 'https://docs.brightdata.com/cli';
+const WEB = {req_id: 'r1', meta: {matched: 1, offset: 0, limit: 100},
+    documents: [{bright_id: 'x', snippet: 'Use the CLI.',
+        data: {title: 'CLI', url: WEB_URL, domain: 'docs.brightdata.com'}}]};
 const request_body = (calls: {body: string}[])=>JSON.parse(calls[0].body);
 
 describe('e2e: other commands (real CLI vs fake API)', ()=>{
@@ -98,6 +103,45 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
             const md = readFileSync(out, 'utf8');
             expect(md).toContain('CLI - Bright Data Docs');
             expect(md).toContain(SERP.organic[0].link);
+        });
+
+        it('search-engine: same SERP request and output', async()=>{
+            api.set({'POST /request': {body: SERP}});
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '--json');
+            expect(res.code).toBe(0);
+            expect(JSON.parse(res.stdout)).toEqual(SERP);
+        });
+
+        it('no SERP flag: Bright Data web search, notice on stderr',
+            async()=>{
+            api.set({'POST /search/web': {body: WEB}});
+            const res = await e2e.run('search', 'bright data cli', '--json');
+            expect(res.code).toBe(0);
+            expect(JSON.parse(res.stdout).organic.map(
+                (r: {link: string})=>r.link)).toEqual([WEB_URL]);
+            expect(res.stderr).toContain('Bright Data web search');
+            expect(request_body(api.called('POST', '/search/web')))
+                .toMatchObject({mode: 'ludicrous', limit: 100});
+            expect(api.called('POST', '/request')).toHaveLength(0);
+        });
+
+        it('web 400: API message on stderr, exit 1, no retry', async()=>{
+            api.set({'POST /search/web': {status: 400, body: {error:
+                'body: "limit" must be less than or equal to 100'}}});
+            const res = await e2e.run('search', 'q', '--limit', '500');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('less than or equal to 100');
+            expect(api.called('POST', '/search/web')).toHaveLength(1);
+        });
+
+        it('company: table on stdout', async()=>{
+            api.set({'POST /search/company': {body: {documents: [{data:
+                {name: 'Acme', industry: 'Software'}}]}}});
+            const res = await e2e.run('search', 'acme', '--category',
+                'company');
+            expect(res.code).toBe(0);
+            expect(res.stdout).toContain('Acme');
         });
     });
 
