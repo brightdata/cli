@@ -259,8 +259,8 @@ const handle_search = async(query: string, opts: Search_opts)=>{
     }
 };
 
-// Commander keys of the SERP-only flags. `search` routes to SERP when the
-// user types one of them.
+// Commander keys of the SERP-only flags. `search` fails with a pointer to
+// search-engine when the user types one of them.
 const SERP_OPTION_KEYS = ['engine', 'country', 'language', 'page', 'type',
     'zone', 'device'];
 

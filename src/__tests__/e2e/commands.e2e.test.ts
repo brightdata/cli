@@ -79,11 +79,11 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
     });
 
     describe('search', ()=>{
-        it('google --json: parsed SERP on stdout, brd_json requested',
+        it('search-engine google --json: parsed SERP, brd_json requested',
             async()=>{
             api.set({'POST /request': {body: SERP}});
-            const res = await e2e.run('search', 'bright data cli', '--zone',
-                'serp_e2e', '--json');
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '--json');
             expect(res.code).toBe(0);
             expect(JSON.parse(res.stdout)).toEqual(SERP);
             const body = request_body(api.called('POST', '/request'));
@@ -94,23 +94,27 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
             expect(url.searchParams.get('brd_json')).toBe('1');
         });
 
-        it('-o file.md writes a markdown summary', async()=>{
+        it('search-engine -o file.md writes a markdown summary', async()=>{
             api.set({'POST /request': {body: SERP}});
             const out = join(e2e.home, 'serp.md');
-            const res = await e2e.run('search', 'bright data cli', '--zone',
-                'serp_e2e', '-o', out);
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '-o', out);
             expect(res.code).toBe(0);
             const md = readFileSync(out, 'utf8');
             expect(md).toContain('CLI - Bright Data Docs');
             expect(md).toContain(SERP.organic[0].link);
         });
 
-        it('search-engine: same SERP request and output', async()=>{
-            api.set({'POST /request': {body: SERP}});
-            const res = await e2e.run('search-engine', 'bright data cli',
-                '--zone', 'serp_e2e', '--json');
-            expect(res.code).toBe(0);
-            expect(JSON.parse(res.stdout)).toEqual(SERP);
+        it('search with a SERP flag: exit 1, no request, names '
+            +'search-engine', async()=>{
+            api.set({});
+            const res = await e2e.run('search', 'bright data cli', '--zone',
+                'serp_e2e', '--json');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('brightdata search-engine '
+                +"'bright data cli' --json --zone serp_e2e");
+            expect(api.called('POST', '/request')).toHaveLength(0);
+            expect(api.called('POST', '/search/web')).toHaveLength(0);
         });
 
         it('no SERP flag: Bright Data web search, notice on stderr',

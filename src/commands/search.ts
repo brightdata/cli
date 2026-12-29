@@ -7,7 +7,6 @@ import {start as start_spinner} from '../utils/spinner';
 import {print, print_table, fail, dim} from '../utils/output';
 import {add_examples} from '../utils/help';
 import {
-    handle_search as handle_serp,
     add_serp_options,
     SERP_OPTION_KEYS,
     format_markdown,
@@ -68,7 +67,13 @@ const HINTS: Body_hint[] = [
 
 const parse_int = (value: string): number=>{
     if (!/^\d+$/.test(value))
-        throw new InvalidArgumentError('Not a whole number.');
+        throw new InvalidArgumentError('Must be a whole number, 0 or more.');
+    return +value;
+};
+
+const parse_limit = (value: string): number=>{
+    if (!/^\d+$/.test(value) || !+value)
+        throw new InvalidArgumentError('Must be a whole number, 1 or more.');
     return +value;
 };
 
@@ -86,7 +91,7 @@ const clean_domain = (value: string): string=>{
     const raw = value.trim().toLowerCase();
     try {
         const url = new URL(raw.includes('://') ? raw : 'http://'+raw);
-        return url.hostname.replace(/^www\./, '');
+        return url.hostname.replace(/^www\./, '').replace(/\.$/, '');
     } catch(_e) {
         return raw;
     }
@@ -94,6 +99,9 @@ const clean_domain = (value: string): string=>{
 
 const clean_domains = (list: string[])=>
     [...new Set(list.map(clean_domain).filter(Boolean))];
+
+const date_ms = (value: unknown)=>
+    typeof value == 'number' ? value*1000 : Date.parse(value as string);
 
 const web_filters = (opts: Bright_search_opts)=>{
     const filters: Record<string, unknown> = {};
@@ -112,8 +120,23 @@ const web_filters = (opts: Bright_search_opts)=>{
             ? clean_domains(split_list(value)) : split_list(value);
         if (!list.length)
             fail(`${to_flag(key)} needs at least one value.`);
+        const bad = name.endsWith('domains')
+            && list.find(d=>!/^[\w-]+(\.[\w-]+)+$/.test(d));
+        if (bad)
+        {
+            fail(`${to_flag(key)}: "${bad}" is not a domain. Use domains like `
+                +'bbc.com: wildcards and top-level domains are not supported.');
+        }
         filters[name] = list;
     }
+    const excluded = filters.exclude_domains as string[]|undefined;
+    const both = (filters.domains as string[]|undefined)
+        ?.find(d=>excluded?.includes(d));
+    if (both)
+        fail(`${both} is in both --domains and --exclude-domains.`);
+    const after = date_ms(filters.published_after);
+    if (after>=date_ms(filters.published_before))
+        fail('--published-after must be earlier than --published-before.');
     return filters;
 };
 
@@ -238,7 +261,9 @@ const run_bright_search = async(query: string, opts: Bright_search_opts,
         else
             print_business(res, category, opts);
         const count = res.documents?.length ?? 0;
-        if (count && count>=limit)
+        const capped = category != 'web' && mode != 'ludicrous'
+            && offset+count>=100;
+        if (count && count>=limit && !capped)
         {
             console.error(dim('More results may exist: add --offset '
                 +`${offset+count}.`));
@@ -255,17 +280,12 @@ const run_bright_search = async(query: string, opts: Bright_search_opts,
 const handle_bright_search = async(query: string, opts: Bright_search_opts,
     typed: string[])=>{
     const serp = typed.filter(k=>SERP_OPTION_KEYS.includes(k));
-    const bright = typed.filter(k=>BRIGHT_KEYS.includes(k));
-    if (serp.length && bright.length)
-    {
-        return fail(`${flags(serp)} cannot be used with ${flags(bright)}. `
-            +'For Google, Bing or Yandex, use search-engine.');
-    }
     if (serp.length)
     {
-        console.error(dim(`${flags(serp)}: running search-engine (SERP API). `
-            +'search now uses Bright Data web search.'));
-        return handle_serp(query, opts);
+        return fail(`${flags(serp)} `+(serp.length>1 ? 'are search-engine '
+            +'options' : 'is a search-engine option')+'. search now uses '
+            +'Bright Data web search. For Google, Bing or Yandex, run:\n  '
+            +serp_command(query, opts, typed));
     }
     const category = opts.category ?? 'web';
     const web = category == 'web';
@@ -278,6 +298,18 @@ const handle_bright_search = async(query: string, opts: Bright_search_opts,
     }
     return run_bright_search(query, opts, category);
 };
+
+const quote = (s: string)=>
+    /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+
+const serp_command = (query: string, opts: Bright_search_opts,
+    typed: string[])=>['brightdata search-engine', quote(query), ...typed
+    .filter(k=>k != 'apiKey' && !BRIGHT_KEYS.includes(k))
+    .map(k=>{
+        const value = (opts as Record<string, unknown>)[k];
+        return value === true ? to_flag(k) : `${to_flag(k)} ${quote(
+            String(value))}`;
+    })].join(' ');
 
 const typed_keys = (cmd: Command): string[]=>cmd.options
     .map(o=>o.attributeName())
@@ -293,9 +325,10 @@ const make_search_command = ()=>{
         .addOption(new Option('--category <name>',
             'What to search (default: web)').choices(CATEGORIES))
         .addOption(new Option('--limit <n>', 'Results per request '
-            +'(default: 100, or 10 with --mode smart)').argParser(parse_int))
-        .addOption(new Option('--offset <n>',
-            'Results to skip, for the next page').argParser(parse_int))
+            +'(default: 100, or 10 with --mode smart)').argParser(parse_limit))
+        .addOption(new Option('--offset <n>', 'Results to skip, for the next '
+            +'page. Company, people: instant and smart reach only the first '
+            +'100 results').argParser(parse_int))
         .option('--domains <list>',
             'Web: only these domains, comma-separated (e.g. bbc.com)')
         .option('--exclude-domains <list>',
@@ -322,7 +355,7 @@ const make_search_command = ()=>{
         .option('--timing', 'Show request timing');
     add_serp_options(cmd, true);
     cmd.addHelpText('after', '\nSERP flags (--engine, --type, --country, '
-        +'--language, --page, --device, --zone) run search-engine instead.\n');
+        +'--language, --page, --device, --zone) belong to search-engine.\n');
     cmd.action((query: string, opts: Bright_search_opts, command: Command)=>
         handle_bright_search(query, opts, typed_keys(command)));
     return cmd;

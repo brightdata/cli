@@ -87,22 +87,19 @@ describe('commands/search', ()=>{
             [['--page', '0']],
             [['--type', 'web']],
             [['--country', 'us']],
-        ])('typed SERP flag %j runs SERP', async(args)=>{
-            mocks.post.mockResolvedValue({organic: []});
-            await run(['q', ...args]);
-            expect(sent()[1]).toBe('/request');
-        });
-
-        it('SERP flag with --category: error, no request', async()=>{
-            await expect(run(['q', '--engine', 'bing', '--category', 'web']))
-                .rejects.toThrow('fail:--engine cannot be used with '
-                    +'--category');
+        ])('typed SERP flag %j: error, no request', async(args)=>{
+            await expect(run(['q', ...args])).rejects.toThrow(
+                `fail:${args[0]} is a search-engine option.`);
             expect(mocks.post).not.toHaveBeenCalled();
         });
 
-        it('SERP flag with a web filter: error', async()=>{
-            await expect(run(['q', '--country', 'us', '--domains', 'a.com']))
-                .rejects.toThrow('--country cannot be used with --domains');
+        it('SERP flags: error shows the search-engine command', async()=>{
+            await expect(run(["it's here", '--engine', 'bing', '--page', '2',
+                '--json', '--domains', 'a.com'])).rejects.toThrow(
+                'fail:--engine, --page are search-engine options. search now '
+                +'uses Bright Data web search. For Google, Bing or Yandex, '
+                +"run:\n  brightdata search-engine 'it'\\''s here' --json "
+                +'--engine bing --page 2');
         });
 
         it('web filter with --category people: error', async()=>{
@@ -117,11 +114,26 @@ describe('commands/search', ()=>{
                     +'company or people.');
         });
 
-        it('SERP route: notice on stderr names the flag', async()=>{
-            mocks.post.mockResolvedValue({organic: []});
-            await run(['q', '--language', 'de']);
-            expect(err).toHaveBeenCalledWith(expect.stringContaining(
-                '--language: running search-engine'));
+        it.each([
+            [['--limit', '0'], 'Must be a whole number, 1 or more.'],
+            [['--offset', '-1'], 'Must be a whole number, 0 or more.'],
+            [['--domains', 'de'], '"de" is not a domain.'],
+            [['--domains', '*.de'], '"*.de" is not a domain.'],
+            [['--domains', 'a.com', '--exclude-domains', 'www.A.com'],
+                'a.com is in both --domains and --exclude-domains.'],
+            [['--published-after', '2026-12-01', '--published-before',
+                '2026-01-01'], '--published-after must be earlier than'],
+            [['--published-after', '1767225600', '--published-before',
+                '2026-01-01'], '--published-after must be earlier than'],
+        ])('bad input %j: error, no request', async(args, msg)=>{
+            const errors: string[] = [];
+            const cmd = make_search_command().exitOverride()
+                .configureOutput({writeErr: e=>errors.push(e)});
+            await expect(cmd.parseAsync(['q', ...args], {from: 'user'}))
+                .rejects.toThrow();
+            expect(mocks.fail.mock.calls.flat().concat(errors).join(' '))
+                .toContain(msg);
+            expect(mocks.post).not.toHaveBeenCalled();
         });
     });
 
@@ -241,6 +253,20 @@ describe('commands/search', ()=>{
             expect(mocks.print_table).toHaveBeenCalledTimes(1);
         });
 
+        it.each([
+            [['--offset', '5'], 'add --offset 6.'],
+            [['--offset', '99'], undefined],
+            [['--offset', '99', '--mode', 'ludicrous'], 'add --offset 100.'],
+        ])('full page %j: hint only below the 100 cap', async(args, hint)=>{
+            const query = args.includes('ludicrous') ? '{"a": 1}' : 'q';
+            await run([query, '--category', 'company', '--limit', '1',
+                ...args]);
+            const hints = err.mock.calls.flat().filter((m: unknown)=>
+                String(m).startsWith('More results'));
+            expect(hints).toEqual(hint ? ['More results may exist: '+hint]
+                : []);
+        });
+
         it('smart: default limit 10', async()=>{
             await run(['q', '--category', 'people', '--mode', 'smart']);
             expect(sent_body().limit).toBe(10);
@@ -296,8 +322,8 @@ describe('commands/search', ()=>{
     });
 
     describe('clean_domains', ()=>{
-        it('removes scheme, www., path, port and duplicates', ()=>{
-            expect(clean_domains(['https://www.a.com/x?y', 'WWW.A.COM',
+        it('removes scheme, www., path, port, end dot and duplicates', ()=>{
+            expect(clean_domains(['https://www.a.com/x?y', 'WWW.A.COM.',
                 'b.com:8080', 'www2.c.com'])).toEqual(['a.com', 'b.com',
                 'www2.c.com']);
         });

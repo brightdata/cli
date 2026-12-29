@@ -266,7 +266,7 @@ brightdata search <query> [options]
 
 Web results print as a table, or with `--json` as `organic[]` with `rank`, `link`, `title`, `description` (the page snippet when the page has no description), `snippet` and the page fields (`domain`, `language`, `published_at`, ...). A short notice goes to stderr; stdout is the same shape as `search-engine`. Company and people `--json` returns the API answer as it is (`meta`, `documents`).
 
-A SERP flag (`--engine`, `--type`, `--country`, `--language`, `--page`, `--device`, `--zone`) runs `search-engine` instead, with a notice on stderr, so older scripts keep working. For the page language of web results, use `--doc-languages`, not `--language`. A SERP flag together with a `search` flag (`--category`, `--domains`, ...) is an error. `-o` follows the file extension: `.json` writes the `--json` output, `.csv` and `.html` a table, other names markdown.
+A SERP flag (`--engine`, `--type`, `--country`, `--language`, `--page`, `--device`, `--zone`) is an error, with the `search-engine` command to run instead. For the page language of web results, use `--doc-languages`, not `--language`. `-o` follows the file extension: `.json` writes the `--json` output, `.csv` and `.html` a table, other names markdown.
 
 **Examples**
 
