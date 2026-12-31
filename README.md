@@ -23,7 +23,8 @@
 | Command | What it does |
 |---|---|
 | `brightdata scrape` | Scrape any URL — bypasses CAPTCHAs, JS rendering, anti-bot protections |
-| `brightdata search` | Google / Bing / Yandex search with structured JSON output |
+| `brightdata search` | Bright Data search: web pages (default), companies or people, with structured JSON output |
+| `brightdata search-engine` | Google / Bing / Yandex search (SERP API) with structured JSON output |
 | `brightdata discover` | AI-powered web discovery - find and rank results by intent with optional full-page content |
 | `brightdata scraper create` | Build a Bright Data scraper from a natural-language description using AI |
 | `brightdata scraper run` | Run a Bright Data scraper on a URL and return the data |
@@ -110,8 +111,9 @@ brightdata init
 # 2. Scrape a page as markdown
 brightdata scrape https://example.com
 
-# 3. Search Google
+# 3. Search the web (Bright Data web search), or Google
 brightdata search "web scraping best practices"
+brightdata search-engine "web scraping best practices"
 
 # 4. Find a scraper and get structured data
 brightdata pipelines search linkedin profiles
@@ -165,7 +167,8 @@ These credits cover the products most CLI commands use:
 | Product | CLI commands | Credit cost |
 |---|---|---|
 | **Unlocker API** | `scrape` | 1 credit / request |
-| **SERP API** | `search` | 1 credit / request |
+| **SERP API** | `search-engine` | 1 credit / request |
+| **Bright Data search** | `search` | per block of 100 results (10 with `--mode smart`), see [pricing](https://docs.brightdata.com/products/business-search/pricing) |
 | **Web Scraper API** | `pipelines` | 1 credit / request |
 | **Scraper Studio** | `scraper create` / `run` / `heal` | 1 credit / page load (shared pool, not per record) |
 | **Browser API** | `browser` | 5 credits / MB of traffic |
@@ -239,10 +242,58 @@ brightdata scrape https://example.com --async
 
 ### `search`
 
-Search Google, Bing, or Yandex via Bright Data's SERP API. Google results include structured data (organic results, ads, people-also-ask, related searches).
+Search with Bright Data search: web pages from the Bright Data web index (default), or companies and people ([Business Search](https://docs.brightdata.com/products/business-search/introduction)). No zone is needed. For Google, Bing or Yandex, use [`search-engine`](#search-engine).
 
 ```bash
 brightdata search <query> [options]
+```
+
+| Flag | Description |
+|---|---|
+| `--category <name>` | `web` · `company` · `people` (default: `web`) |
+| `--limit <n>` | Results per request (default: `100`, or `10` with `--mode smart`; in instant and smart the default keeps `offset + limit` at 100 or less, the most these modes reach). The API caps it per mode. A full page prints the next `--offset` to stderr |
+| `--offset <n>` | Results to skip, for the next page |
+| `--domains <list>` | Web: only these domains, comma-separated. `https://` and `www.` are removed |
+| `--exclude-domains <list>` | Web: not these domains |
+| `--regions <list>` | Web: capture regions, ISO country codes (e.g. `US,GB`) |
+| `--doc-languages <list>` | Web: page languages, ISO 639-1 codes (e.g. `en,de`) |
+| `--page-categories <list>` | Web: page topic categories |
+| `--published-after <date>` / `--published-before <date>` | Web: ISO date or epoch seconds |
+| `--mode <mode>` | Company, people: `instant` · `smart` · `ludicrous` (default: `instant`). See [modes](https://docs.brightdata.com/products/business-search/introduction) |
+| `--view <view>` | Company, people: `summary` · `full` (default: `summary`) |
+| `-o, --output <path>` | Write output to file (web: markdown) |
+| `--json` / `--pretty` | JSON output (raw / indented) |
+
+Web results print as a table, or with `--json` as `organic[]` with `rank`, `link`, `title`, `description` (the page snippet when the page has no description), `snippet` and the page fields (`domain`, `language`, `published_at`, ...). A short notice goes to stderr; stdout is the same shape as `search-engine`. Company and people `--json` returns the API answer as it is (`meta`, `documents`).
+
+A SERP flag (`--engine`, `--type`, `--country`, `--language`, `--page`, `--device`, `--zone`) is an error, with the `search-engine` command to run instead. For the page language of web results, use `--doc-languages`, not `--language`. `-o` follows the file extension: `.json` writes the `--json` output, `.csv` and `.html` a table, other names markdown.
+
+**Examples**
+
+```bash
+# Web pages about a topic
+brightdata search "how do solar panels work in winter"
+
+# Only from given domains, since a date, URLs only
+brightdata search "ai regulation" --domains bbc.com,reuters.com \
+  --published-after 2026-11-01 --json | jq -r '.organic[].link'
+
+# Companies by description
+brightdata search "fintech startups in Berlin" --category company
+
+# People with exact conditions (query syntax: https://docs.brightdata.com/products/business-search/query-syntax)
+brightdata search '{"text": {"current_title": "data engineer"}}' \
+  --category people --mode ludicrous --json
+```
+
+---
+
+### `search-engine`
+
+Search Google, Bing, or Yandex via Bright Data's SERP API. Google results include structured data (organic results, ads, people-also-ask, related searches). Up to 0.4.x this was `search`.
+
+```bash
+brightdata search-engine <query> [options]
 ```
 
 | Flag | Description |
@@ -262,22 +313,22 @@ brightdata search <query> [options]
 
 ```bash
 # Formatted table output (default)
-brightdata search "typescript best practices"
+brightdata search-engine "typescript best practices"
 
 # German localized results
-brightdata search "restaurants berlin" --country de --language de
+brightdata search-engine "restaurants berlin" --country de --language de
 
 # News search
-brightdata search "AI regulation" --type news
+brightdata search-engine "AI regulation" --type news
 
 # Page 2 of results
-brightdata search "web scraping" --page 1
+brightdata search-engine "web scraping" --page 1
 
 # Extract just the URLs
-brightdata search "open source scraping" --json | jq -r '.organic[].link'
+brightdata search-engine "open source scraping" --json | jq -r '.organic[].link'
 
 # Search Bing
-brightdata search "bright data pricing" --engine bing
+brightdata search-engine "bright data pricing" --engine bing
 ```
 
 ---
@@ -1155,8 +1206,8 @@ brightdata config set <key> <value>            # Set a value
 
 | Key | Description |
 |---|---|
-| `default_zone_unlocker` | Default zone for `scrape` and `search` |
-| `default_zone_serp` | Default zone for `search` (overrides unlocker zone) |
+| `default_zone_unlocker` | Default zone for `scrape` and `search-engine` |
+| `default_zone_serp` | Default zone for `search-engine` (overrides unlocker zone) |
 | `default_format` | Default output format: `markdown` or `json` |
 | `api_url` | Override the Bright Data API base URL |
 

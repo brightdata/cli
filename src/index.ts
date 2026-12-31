@@ -5,6 +5,7 @@ import {login_command} from './commands/login';
 import {logout_command} from './commands/logout';
 import {scrape_command} from './commands/scrape';
 import {search_command} from './commands/search';
+import {search_engine_command} from './commands/search-engine';
 import {pipelines_command} from './commands/dataset';
 import {status_command} from './commands/status';
 import {zones_command} from './commands/zones';
@@ -18,6 +19,7 @@ import {add_mcp_command} from './commands/add-mcp';
 import {discover_command} from './commands/discover';
 import {scraper_command} from './commands/scraper';
 import {register_global_option_propagation} from './utils/global-opts';
+import {format_from_ext} from './utils/output';
 import packageJson from '../package.json';
 
 const build_program = ()=>{
@@ -40,6 +42,7 @@ const build_program = ()=>{
     program.addCommand(logout_command);
     program.addCommand(scrape_command);
     program.addCommand(search_command);
+    program.addCommand(search_engine_command);
     program.addCommand(pipelines_command);
     program.addCommand(status_command, {hidden: true});
     program.addCommand(zones_command);
@@ -56,6 +59,12 @@ const build_program = ()=>{
     // Make program-level options (e.g. -k/--api-key) honored when passed in the
     // global position, not just when repeated on the subcommand. Local wins.
     register_global_option_propagation(program);
+    // An unsupported -o file type fails before any request is sent.
+    program.hook('preAction', (_program, action)=>{
+        const output = action.opts().output;
+        if (typeof output == 'string')
+            format_from_ext(output);
+    });
 
     return program;
 };

@@ -18,6 +18,11 @@ const SERP = {
         link: 'https://docs.brightdata.com/products/cli/overview',
         description: 'Use the Bright Data CLI to scrape sites.'}],
 };
+// Shape of the Bright Data web search API response.
+const WEB_URL = 'https://docs.brightdata.com/cli';
+const WEB = {req_id: 'r1', meta: {matched: 1, offset: 0, limit: 100},
+    documents: [{bright_id: 'x', snippet: 'Use the CLI.',
+        data: {title: 'CLI', url: WEB_URL, domain: 'docs.brightdata.com'}}]};
 const request_body = (calls: {body: string}[])=>JSON.parse(calls[0].body);
 
 describe('e2e: other commands (real CLI vs fake API)', ()=>{
@@ -74,11 +79,11 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
     });
 
     describe('search', ()=>{
-        it('google --json: parsed SERP on stdout, brd_json requested',
+        it('search-engine google --json: parsed SERP, brd_json requested',
             async()=>{
             api.set({'POST /request': {body: SERP}});
-            const res = await e2e.run('search', 'bright data cli', '--zone',
-                'serp_e2e', '--json');
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '--json');
             expect(res.code).toBe(0);
             expect(JSON.parse(res.stdout)).toEqual(SERP);
             const body = request_body(api.called('POST', '/request'));
@@ -89,15 +94,119 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
             expect(url.searchParams.get('brd_json')).toBe('1');
         });
 
-        it('-o file.md writes a markdown summary', async()=>{
+        it('search-engine -o file.md writes a markdown summary', async()=>{
             api.set({'POST /request': {body: SERP}});
             const out = join(e2e.home, 'serp.md');
-            const res = await e2e.run('search', 'bright data cli', '--zone',
-                'serp_e2e', '-o', out);
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '-o', out);
             expect(res.code).toBe(0);
             const md = readFileSync(out, 'utf8');
             expect(md).toContain('CLI - Bright Data Docs');
             expect(md).toContain(SERP.organic[0].link);
+        });
+
+        it('search with a SERP flag: exit 1, no request, names '
+            +'search-engine', async()=>{
+            api.set({});
+            const res = await e2e.run('search', 'bright data cli', '--zone',
+                'serp_e2e', '--json');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('brightdata search-engine '
+                +'"bright data cli" --json --zone serp_e2e');
+            expect(api.called('POST', '/request')).toHaveLength(0);
+            expect(api.called('POST', '/search/web')).toHaveLength(0);
+        });
+
+        it('no SERP flag: Bright Data web search, notice on stderr',
+            async()=>{
+            api.set({'POST /search/web': {body: WEB}});
+            const res = await e2e.run('search', 'bright data cli', '--json');
+            expect(res.code).toBe(0);
+            expect(JSON.parse(res.stdout).organic.map(
+                (r: {link: string})=>r.link)).toEqual([WEB_URL]);
+            expect(res.stderr).toContain('Bright Data web search');
+            expect(request_body(api.called('POST', '/search/web')))
+                .toMatchObject({mode: 'ludicrous', limit: 100});
+            expect(api.called('POST', '/request')).toHaveLength(0);
+        });
+
+        it('web 400: API message on stderr, exit 1, no retry', async()=>{
+            api.set({'POST /search/web': {status: 400, body: {error:
+                'body: "limit" must be less than or equal to 100'}}});
+            const res = await e2e.run('search', 'q', '--limit', '500');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('less than or equal to 100');
+            expect(api.called('POST', '/search/web')).toHaveLength(1);
+        });
+
+        it('company 500: one request, no retry, hint', async()=>{
+            api.set({'POST /search/company': {status: 500, body: {error:
+                'search backend request failed'}}});
+            const res = await e2e.run('search', 'acme', '--category',
+                'company', '--offset', '100');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('--mode ludicrous');
+            expect(api.called('POST', '/search/company')).toHaveLength(1);
+        });
+
+        it('web 500 and 504: one request, web hints', async()=>{
+            api.set({'POST /search/web': {status: 500, body: {error:
+                'search backend request failed'}}});
+            let res = await e2e.run('search', 'q', '--domains', 'a.com,b.com');
+            expect(res.stderr).toContain('use fewer filters');
+            expect(res.stderr).not.toContain('--mode');
+            api.set({'POST /search/web': {status: 504, body: {error:
+                'search backend timed out'}}});
+            res = await e2e.run('search', 'q');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('Search timed out.');
+            expect(api.called('POST', '/search/web')).toHaveLength(1);
+        });
+
+        it('-o x.xlsx: exit 1 before any request', async()=>{
+            api.set({});
+            for (const cmd of ['search', 'search-engine'])
+            {
+                const res = await e2e.run(cmd, 'pizza', '-o', 'p.xlsx');
+                expect(res.code).toBe(1);
+                expect(res.stderr).toContain('XLSX output is not supported');
+            }
+            expect(api.calls).toHaveLength(0);
+        });
+
+        it('-o into a missing folder creates it', async()=>{
+            api.set({'POST /search/web': {body: WEB}});
+            const out = join(e2e.home, 'new', 'dir', 'web.md');
+            const res = await e2e.run('search', 'q', '-o', out);
+            expect(res.code).toBe(0);
+            expect(readFileSync(out, 'utf8')).toContain(WEB_URL);
+        });
+
+        it('piped table keeps whole URLs', async()=>{
+            const long = 'https://docs.brightdata.com/'+'a'.repeat(80);
+            api.set({'POST /search/web': {body: {...WEB, documents: [{
+                ...WEB.documents[0], data: {title: 'T', url: long}}]}}});
+            const res = await e2e.run('search', 'q');
+            expect(res.code).toBe(0);
+            expect(res.stdout).toContain(long);
+        });
+
+        it('search-engine -o x.json writes the SERP JSON', async()=>{
+            api.set({'POST /request': {body: SERP}});
+            const out = join(e2e.home, 'serp.json');
+            const res = await e2e.run('search-engine', 'bright data cli',
+                '--zone', 'serp_e2e', '-o', out);
+            expect(res.code).toBe(0);
+            expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(SERP);
+        });
+
+        it('company: table on stdout', async()=>{
+            api.set({'POST /search/company': {body: {documents: [{data:
+                {name: 'Acme', industry: 'Software'}}]}}});
+            const res = await e2e.run('search', 'acme', '--category',
+                'company');
+            expect(res.code).toBe(0);
+            expect(res.stdout).toContain('Acme');
         });
     });
 
