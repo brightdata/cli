@@ -19,6 +19,7 @@ import {add_mcp_command} from './commands/add-mcp';
 import {discover_command} from './commands/discover';
 import {scraper_command} from './commands/scraper';
 import {register_global_option_propagation} from './utils/global-opts';
+import {format_from_ext} from './utils/output';
 import packageJson from '../package.json';
 
 const build_program = ()=>{
@@ -58,6 +59,12 @@ const build_program = ()=>{
     // Make program-level options (e.g. -k/--api-key) honored when passed in the
     // global position, not just when repeated on the subcommand. Local wins.
     register_global_option_propagation(program);
+    // An unsupported -o file type fails before any request is sent.
+    program.hook('preAction', (_program, action)=>{
+        const output = action.opts().output;
+        if (typeof output == 'string')
+            format_from_ext(output);
+    });
 
     return program;
 };

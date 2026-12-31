@@ -25,6 +25,7 @@ vi.mock('../../utils/output', ()=>({
     dim: mocks.dim,
 }));
 
+import {execFileSync} from 'node:child_process';
 import {handle_bright_search, make_search_command, clean_domains}
     from '../../commands/search';
 
@@ -98,8 +99,23 @@ describe('commands/search', ()=>{
                 '--json', '--domains', 'a.com'])).rejects.toThrow(
                 'fail:--engine, --page are search-engine options. search now '
                 +'uses Bright Data web search. For Google, Bing or Yandex, '
-                +"run:\n  brightdata search-engine 'it'\\''s here' --json "
+                +'run:\n  brightdata search-engine "it\'s here" --json '
                 +'--engine bing --page 2');
+        });
+
+        it.each([
+            ['new york pizza', '"new york pizza"'],
+            ["it's", '"it\'s"'],
+            ['say "hi"', `'say "hi"'`],
+            ['$HOME 100%', `'$HOME 100%'`],
+            ["a 'b' $c", `'a '\\''b'\\'' $c'`],
+        ])('suggested command for %j: %s, one word in bash', async(q, quoted)=>{
+            const msg = await run([q, '--engine', 'bing']).catch(e=>e.message);
+            const line = msg.split('\n')[1].trim();
+            expect(line).toBe(`brightdata search-engine ${quoted} --engine bing`);
+            const words = execFileSync('bash', ['-c',
+                `set -- ${line}; printf '%s\\n' "$@"`], {encoding: 'utf8'});
+            expect(words.split('\n')[2]).toBe(q);
         });
 
         it('web filter with --category people: error', async()=>{
@@ -215,6 +231,24 @@ describe('commands/search', ()=>{
             expect(exit).toHaveBeenCalledWith(1);
         });
 
+        it('a year is its first day, not epoch seconds', async()=>{
+            await run(['q', '--published-after', '2026']);
+            expect(sent_body().filters.published_after).toBe('2026-01-01');
+        });
+
+        it('domains one per line or space separated', async()=>{
+            await run(['q', '--exclude-domains', 'pinterest.com\r\nreddit.com '
+                +'x.com']);
+            expect(sent_body().filters.exclude_domains)
+                .toEqual(['pinterest.com', 'reddit.com', 'x.com']);
+        });
+
+        it.each([['o.csv'], ['o.html']])('--json -o %s writes the rows',
+            async(output)=>{
+            await run(['q', '--json', '-o', output]);
+            expect(mocks.print.mock.calls[0][0]).toHaveLength(2);
+        });
+
         it('-o file.json writes the organic JSON, not markdown', async()=>{
             await handle_bright_search('q', {output: 'o.json'}, ['output']);
             expect(mocks.print.mock.calls[0][0].organic).toHaveLength(2);
@@ -257,6 +291,8 @@ describe('commands/search', ()=>{
             [['--offset', '5'], 'add --offset 6.'],
             [['--offset', '99'], undefined],
             [['--offset', '99', '--mode', 'ludicrous'], 'add --offset 100.'],
+            [['--offset', '999', '--mode', 'ludicrous'], 'add --offset 1000.'],
+            [['--offset', '1000', '--mode', 'ludicrous'], undefined],
         ])('full page %j: hint only below the 100 cap', async(args, hint)=>{
             const query = args.includes('ludicrous') ? '{"a": 1}' : 'q';
             await run([query, '--category', 'company', '--limit', '1',
@@ -265,6 +301,25 @@ describe('commands/search', ()=>{
                 String(m).startsWith('More results'));
             expect(hints).toEqual(hint ? ['More results may exist: '+hint]
                 : []);
+        });
+
+        it('full page of 60: next page keeps within 100', async()=>{
+            mocks.post.mockResolvedValue({documents: Array(60).fill(
+                BIZ.documents[0])});
+            await run(['q', '--category', 'company', '--limit', '60']);
+            expect(err).toHaveBeenCalledWith(
+                'More results may exist: add --offset 60 --limit 40.');
+        });
+
+        it('web and company get their own hints', async()=>{
+            await run(['q']);
+            const web = sent()[3].hints.map((h: {hint: string})=>h.hint);
+            mocks.post.mockClear();
+            await run(['q', '--category', 'company']);
+            const biz = sent()[3].hints.map((h: {hint: string})=>h.hint);
+            expect(web.join(' ')).not.toContain('--mode');
+            expect(biz.join(' ')).toContain('--mode ludicrous');
+            expect(sent()[3].retry.statuses).toEqual([429, 502, 503]);
         });
 
         it('smart: default limit 10', async()=>{
@@ -312,6 +367,12 @@ describe('commands/search', ()=>{
             await run(['q', '--category', 'company', '--json']);
             expect(mocks.print.mock.calls[0][0]).toEqual(BIZ);
             expect(err).not.toHaveBeenCalled();
+        });
+
+        it('--json -o file.csv writes the records', async()=>{
+            await run(['q', '--category', 'company', '--json', '-o', 'o.csv']);
+            expect(mocks.print.mock.calls[0][0]).toEqual([BIZ.documents[0]
+                .data]);
         });
 
         it('no results: plain text', async()=>{

@@ -52,13 +52,23 @@ const TABLE_FIELDS: Record<string, string[]> = {
 };
 const WEB_NOTICE = 'Results from Bright Data web search. '
     +'For Google, use search-engine.';
-// Search answers 500 for queries it can't run, so retrying only adds delay.
-const NO_500 = [429, 502, 503, 504];
+// Search answers 500 for queries it can't run and 504 for queries too slow
+// to run, so retrying either only adds delay.
+const RETRY_STATUSES = [429, 502, 503];
 const QUERY_SYNTAX_URL = 'https://docs.brightdata.com/products/'
     +'business-search/query-syntax';
 const HINTS: Body_hint[] = [
     {pattern: /Access denied/,
         hint: 'This account cannot use Bright Data search.'},
+    {pattern: /search backend timed out/,
+        hint: 'Search timed out. Use fewer filters, e.g. fewer --domains.'},
+];
+const WEB_HINTS: Body_hint[] = [...HINTS,
+    {pattern: /search backend request failed/,
+        hint: 'Search could not run this query. Rephrase it, or use fewer '
+            +'filters or a smaller --offset (up to 1000).'},
+];
+const BUSINESS_HINTS: Body_hint[] = [...HINTS,
     {pattern: /search backend request failed/,
         hint: 'Search could not run this query. In instant and smart mode, '
             +'offset plus limit must be 100 or less: use --mode ludicrous to '
@@ -116,11 +126,12 @@ const web_filters = (opts: Bright_search_opts)=>{
             continue;
         if (name.startsWith('published_'))
         {
-            filters[name] = /^\d+$/.test(value) ? +value : value;
+            filters[name] = /^\d{4}$/.test(value) ? `${value}-01-01`
+                : /^\d+$/.test(value) ? +value : value;
             continue;
         }
         const list = name.endsWith('domains')
-            ? clean_domains(split_list(value)) : split_list(value);
+            ? clean_domains(value.split(/[\s,]+/)) : split_list(value);
         if (!list.length)
             fail(`${to_flag(key)} needs at least one value.`);
         const bad = name.endsWith('domains')
@@ -206,10 +217,10 @@ const print_web = (res: Bright_response, query: string,
     const print_opts = {json: opts.json, pretty: opts.pretty,
         output: opts.output};
     const ext = path.extname(opts.output ?? '').toLowerCase();
-    if (opts.json || opts.pretty || ext == '.json')
-        return void print(data, print_opts);
     if (ext == '.csv' || ext == '.html')
         return void print(data.organic, print_opts);
+    if (opts.json || opts.pretty || ext == '.json')
+        return void print(data, print_opts);
     if (opts.output)
         return void print(format_markdown(data, query), print_opts);
     print_google_table(data);
@@ -220,9 +231,11 @@ const print_business = (res: Bright_response, category: string,
     const print_opts = {json: opts.json, pretty: opts.pretty,
         output: opts.output};
     const ext = path.extname(opts.output ?? '').toLowerCase();
+    const records = (res.documents ?? []).map(doc=>doc.data ?? {});
+    if (ext == '.csv' || ext == '.html')
+        return void print(records, print_opts);
     if (opts.json || opts.pretty || ext == '.json')
         return void print(res, print_opts);
-    const records = (res.documents ?? []).map(doc=>doc.data ?? {});
     if (opts.output)
         return void print(records, print_opts);
     if (!records.length)
@@ -241,6 +254,17 @@ const default_limit = (category: Bright_category, mode: string,
     return Math.max(1, Math.min(BLOCK_SIZE[mode], 100-offset));
 };
 
+// Instant and smart reach the first 100 results (offset+limit), the other
+// modes an offset of 1000.
+const next_page = (category: Bright_category, mode: string, offset: number,
+    limit: number)=>{
+    if (category == 'web' || mode == 'ludicrous')
+        return offset<=1000 && `--offset ${offset}`;
+    const left = 100-offset;
+    return left>0 && `--offset ${offset}`
+        +(left<limit ? ` --limit ${left}` : '');
+};
+
 const short = (s: string)=>s.length>60 ? s.slice(0, 57)+'...' : s;
 
 const run_bright_search = async(query: string, opts: Bright_search_opts,
@@ -255,8 +279,9 @@ const run_bright_search = async(query: string, opts: Bright_search_opts,
         `Searching Bright Data ${category} for "${short(query)}"...`);
     try {
         const res = await post<Bright_response>(api_key,
-            `/search/${category}`, body, {timing: opts.timing, hints: HINTS,
-                retry: {statuses: NO_500}});
+            `/search/${category}`, body, {timing: opts.timing,
+                hints: category == 'web' ? WEB_HINTS : BUSINESS_HINTS,
+                retry: {statuses: RETRY_STATUSES}});
         spinner.stop();
         if (category == 'web')
         {
@@ -266,13 +291,10 @@ const run_bright_search = async(query: string, opts: Bright_search_opts,
         else
             print_business(res, category, opts);
         const count = res.documents?.length ?? 0;
-        const capped = category != 'web' && mode != 'ludicrous'
-            && offset+count>=100;
-        if (count && count>=limit && !capped)
-        {
-            console.error(dim('More results may exist: add --offset '
-                +`${offset+count}.`));
-        }
+        const next = count && count>=limit
+            && next_page(category, mode, offset+count, limit);
+        if (next)
+            console.error(dim(`More results may exist: add ${next}.`));
     } catch(e) {
         spinner.stop();
         console.error((e as Error).message);
@@ -304,8 +326,10 @@ const handle_bright_search = async(query: string, opts: Bright_search_opts,
     return run_bright_search(query, opts, category);
 };
 
-const quote = (s: string)=>
-    /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+// Double quotes work in bash, PowerShell and the Windows Command Prompt.
+// Text that one of them would expand inside double quotes gets single quotes.
+const quote = (s: string)=>/^[\w@+=:,./-]+$/.test(s) ? s
+    : !/["$`\\!%]/.test(s) ? `"${s}"` : `'${s.replace(/'/g, `'\\''`)}'`;
 
 const serp_command = (query: string, opts: Bright_search_opts,
     typed: string[])=>['brightdata search-engine', quote(query), ...typed
@@ -335,9 +359,9 @@ const make_search_command = ()=>{
             +'page. Company, people: instant and smart reach only the first '
             +'100 results').argParser(parse_int))
         .option('--domains <list>',
-            'Web: only these domains, comma-separated (e.g. bbc.com)')
+            'Web: only these domains, comma or space separated (e.g. bbc.com)')
         .option('--exclude-domains <list>',
-            'Web: not these domains, comma-separated')
+            'Web: not these domains, comma or space separated')
         .option('--regions <list>',
             'Web: capture regions, ISO country codes (e.g. US,GB)')
         .option('--doc-languages <list>',
@@ -345,9 +369,9 @@ const make_search_command = ()=>{
         .option('--page-categories <list>',
             'Web: page topic categories, comma-separated')
         .option('--published-after <date>',
-            'Web: published at or after, ISO date or epoch seconds')
+            'Web: published at or after, ISO date, year or epoch seconds')
         .option('--published-before <date>',
-            'Web: published before, ISO date or epoch seconds')
+            'Web: published before, ISO date, year or epoch seconds')
         .addOption(new Option('--mode <mode>',
             'Company, people: how the query runs (default: instant)')
             .choices(MODES))

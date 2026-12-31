@@ -112,7 +112,7 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
                 'serp_e2e', '--json');
             expect(res.code).toBe(1);
             expect(res.stderr).toContain('brightdata search-engine '
-                +"'bright data cli' --json --zone serp_e2e");
+                +'"bright data cli" --json --zone serp_e2e');
             expect(api.called('POST', '/request')).toHaveLength(0);
             expect(api.called('POST', '/search/web')).toHaveLength(0);
         });
@@ -147,6 +147,31 @@ describe('e2e: other commands (real CLI vs fake API)', ()=>{
             expect(res.code).toBe(1);
             expect(res.stderr).toContain('--mode ludicrous');
             expect(api.called('POST', '/search/company')).toHaveLength(1);
+        });
+
+        it('web 500 and 504: one request, web hints', async()=>{
+            api.set({'POST /search/web': {status: 500, body: {error:
+                'search backend request failed'}}});
+            let res = await e2e.run('search', 'q', '--domains', 'a.com,b.com');
+            expect(res.stderr).toContain('use fewer filters');
+            expect(res.stderr).not.toContain('--mode');
+            api.set({'POST /search/web': {status: 504, body: {error:
+                'search backend timed out'}}});
+            res = await e2e.run('search', 'q');
+            expect(res.code).toBe(1);
+            expect(res.stderr).toContain('Search timed out.');
+            expect(api.called('POST', '/search/web')).toHaveLength(1);
+        });
+
+        it('-o x.xlsx: exit 1 before any request', async()=>{
+            api.set({});
+            for (const cmd of ['search', 'search-engine'])
+            {
+                const res = await e2e.run(cmd, 'pizza', '-o', 'p.xlsx');
+                expect(res.code).toBe(1);
+                expect(res.stderr).toContain('XLSX output is not supported');
+            }
+            expect(api.calls).toHaveLength(0);
         });
 
         it('-o into a missing folder creates it', async()=>{
