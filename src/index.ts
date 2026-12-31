@@ -7,6 +7,7 @@ import {scrape_command} from './commands/scrape';
 import {search_command} from './commands/search';
 import {search_engine_command} from './commands/search-engine';
 import {pipelines_command} from './commands/dataset';
+import {marketplace_command} from './commands/marketplace';
 import {status_command} from './commands/status';
 import {zones_command} from './commands/zones';
 import {config_command} from './commands/config';
@@ -44,6 +45,7 @@ const build_program = ()=>{
     program.addCommand(search_command);
     program.addCommand(search_engine_command);
     program.addCommand(pipelines_command);
+    program.addCommand(marketplace_command);
     program.addCommand(status_command, {hidden: true});
     program.addCommand(zones_command);
     program.addCommand(config_command);

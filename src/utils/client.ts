@@ -56,6 +56,9 @@ type Request_opts = {
     raw_buffer?: boolean;
     hints?: Body_hint[];
     retry?: Retry_config;
+    // Called with the status of a successful response, e.g. to tell a 202
+    // (accepted, not ready) from a 200.
+    on_status?: (status: number)=>void;
 };
 
 type Api_error = {
@@ -127,6 +130,7 @@ const request = async<T = unknown>(
                 throw new Error(`Error: ${brd_error}`);
             if (res.ok)
             {
+                opts.on_status?.(res.status);
                 if (opts.raw_buffer)
                     return Buffer.from(
                         await res.arrayBuffer()) as unknown as T;
